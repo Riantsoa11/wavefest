@@ -1,5 +1,20 @@
 # Changelog
 
+## [Non publié] · TP4 · Intégration fiable
+### Ajouté
+- Contrat d'événement `CommandePayeeV1` (topic `billetterie.commande-payee.v1`) et `ConcertAnnuleV1`, en types simples et versionnés ; ADR 004.
+- Broker en mémoire avec enveloppes (id, topic), panne simulée et redistribution des doublons.
+- Outbox de la Billetterie (`PublicateurOutbox`, `RelaisOutbox`, `TraducteurEvenements`) : aucun message perdu si le broker tombe.
+- Contrôle d'accès : émission d'un QR code par billet, consommateur idempotent.
+- Contexte Notification (generic) : e-mail de confirmation, consommateur idempotent, Conformist avec le prestataire.
+- Saga d'annulation de concert (`SagaAnnulationConcert`) : idempotente, 3 essais par billet, traitement manuel, relance par le support.
+- PSP simulé qui refuse 1 remboursement sur 5 (générateur injectable pour des tests reproductibles).
+- Tests TP4 (`tests/tp4`) : relais, doublons, saga, scénario de bout en bout ; tests d'architecture TP4.
+- `docs/bilan.md` et `docs/soutenance.md`.
+### Modifié
+- `PayerCommandeUseCase` écrit dans l'outbox au lieu de publier les billets et d'envoyer l'e-mail.
+- Le bus devient une façade typée au-dessus du broker ; le message `BilletEmis` est remplacé par `CommandePayeeV1`.
+
 ## [Non publié] · Intégration des bounded contexts
 ### Ajouté
 - Contextes Revente, Contrôle d'accès, Cashless, Programmation et Remboursements, chacun avec son domaine et ses tests.

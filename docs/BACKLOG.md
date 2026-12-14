@@ -7,3 +7,5 @@
 - [ ] Questions ouvertes : quota par type de pass ou global ? 6 billets par commande ou par personne ?
 - [ ] Billetterie : utiliser le message `LineUpPublie` (par ex. afficher le programme avec la grille des prix)
 - [ ] Questions ouvertes : revente possible après J-7 ? solde cashless de 1,50 € ou moins ? pass 3 jours et VIP remboursés si la tête d'affiche est annulée ?
+- [ ] TP4 : passer aussi les autres messages du bus (TitulaireChange, BilletRevendu…) par une outbox dans leur contexte
+- [ ] TP4 : valider avec l'expert la durée de conservation des données personnelles des messages (ADR 004)

@@ -119,4 +119,22 @@ Chaque terme métier a sa classe ou sa méthode dans `src/fr/wavefest/billetteri
 | Remboursement du solde | `SoldeCashless.montantARembourser`, `confirmerLeRemboursement` | cashless |
 | Line-up, Concert, Tête d'affiche | `Programme`, `Concert` (`teteDAffiche`) | programmation |
 | Campagne de remboursement, Remboursement partiel | `CampagneDeRemboursement`, `Remboursement`, `montantARembourser` | remboursements |
-| Billet émis, Titulaire changé, Billet revendu, Concert annulé | `BilletEmis`, `TitulaireChange`, `BilletRevendu`, `ConcertAnnule` (langage publié) | integration |
+| Titulaire changé, Billet revendu, Concert annulé | `TitulaireChange`, `BilletRevendu`, `ConcertAnnule` (langage publié) | integration |
+
+## Intégration et TP4
+
+| Terme | Définition | Code TypeScript |
+|---|---|---|
+| Événement d'intégration | Fait publié par un contexte pour les autres, en types simples et versionné. | `integration/contrats/` (`CommandePayeeV1`, `ConcertAnnuleV1`, `Topics`) |
+| Commande payée (V1) | Annonce que la commande est payée et ses billets émis ; déclenche les QR codes et l'e-mail. | `CommandePayeeV1`, topic `billetterie.commande-payee.v1` |
+| Outbox | Boîte d'envoi de la Billetterie : le message y est écrit en même temps que la commande payée. | `OutboxEnMemoire`, `PublicateurOutbox` |
+| Relais | Tâche qui publie sur le broker les messages en attente de l'outbox, dans l'ordre. | `RelaisOutbox.publierEnAttente()` |
+| Message, Broker | Enveloppe (id, topic, contenu) et canal qui la transporte, « au moins une fois ». | `Message`, `Broker`, `BrokerEnMemoire` |
+| Idempotence | Recevoir deux fois le même message produit le même résultat qu'une seule fois. | `MessagesTraites`, `ConfirmationsEnvoyees`, `AnnulationsTraitees` |
+| Code QR | Ce qui est scanné au portique ; un par billet. | `CodeQr` (Value Object, controle-acces) |
+| Émission des QR | Le Contrôle d'accès crée un billet d'accès par billet payé. | `EmettreBilletsQrQuandCommandePayee` |
+| Confirmation d'achat | E-mail envoyé une seule fois à l'acheteur quand la commande est payée. | `EnvoyerConfirmationQuandCommandePayee` (notification) |
+| Saga d'annulation | Processus en plusieurs étapes, sans transaction globale, qui rembourse les pass 1 jour quand la tête d'affiche est annulée. | `SagaAnnulationConcert` (remboursements) |
+| Dossier de remboursement | État de la saga pour un billet : à effectuer, effectué ou à traiter à la main. | `Remboursement` dans `CampagneDeRemboursement` |
+| Traitement manuel | Après 3 échecs du PSP, le support reprend le dossier et peut le relancer. | `relancerLesDossiersATraiter()` |
+

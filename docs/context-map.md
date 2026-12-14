@@ -54,3 +54,14 @@ Au TP1 (cadre 03), le **Cashless** était classé Core et la **Revente** Support
 ## Dans le code
 
 Chaque relation de ce tableau est implémentée dans `src/fr/wavefest/Festival.ts` (abonnements du bus) et vérifiée par `tests/integration/ScenarioFestival.test.ts`. Détails dans l'[ADR 003](adr/0003-integration-des-contextes.md).
+
+## Évolutions du TP4 (intégration fiable)
+
+| # | Avant (TP2 / TP3) | Après (TP4) |
+|---|---|---|
+| 3 | Billetterie → Contrôle d'accès : *Billets émis*, publiés directement sur le bus | Billetterie → Contrôle d'accès : **`commande-payee.v1`** écrit dans l'**outbox**, publié par le relais ; le Contrôle d'accès émet un **QR code** par billet, de façon idempotente |
+| 11 | Prestataire e-mail → Billetterie (Conformist) : la Billetterie envoyait la confirmation | Billetterie → **Notification** (generic) : **`commande-payee.v1`** ; Prestataire e-mail → Notification : **Conformist**. La Billetterie ne connaît plus l'e-mail. |
+| 2 | Programmation → Remboursements : *Concert annulé* | Même relation, contrat **`concert-annule.v1`** avec un `eventId` ; côté Remboursements, une **saga** idempotente (3 essais par billet, puis traitement manuel) |
+
+Tous les messages passent maintenant par un **broker** (`integration/messagerie`), dans une enveloppe avec un id et un topic versionné. Contrat et règles d'évolution : [ADR 004](adr/0004-contrat-commande-payee-v1.md).
+

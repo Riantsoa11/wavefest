@@ -19,13 +19,13 @@ La Context Map (TP2, [context-map.md](../context-map.md)) définit 6 contextes e
 
 | Relation (Context Map) | Implémentation |
 |---|---|
-| Billetterie → Contrôle d'accès, Revente, Remboursements : **OHS + PL** | Messages `BilletEmis`, `TitulaireChange` sur le bus ; `ServiceOuvertBilletterie` implémente `ApiBilletterie` |
+| Billetterie → Contrôle d'accès, Revente, Remboursements : **OHS + PL** | Message `TitulaireChange` sur le bus et `commande-payee.v1` via l'outbox (TP4, [ADR 004](0004-contrat-commande-payee-v1.md)) ; `ServiceOuvertBilletterie` implémente `ApiBilletterie` |
 | Programmation → Remboursements : **Customer / Supplier** | Message `ConcertAnnule` |
 | Programmation → Billetterie : **Customer / Supplier** | Message `LineUpPublie` (publié ; aucun traitement côté Billetterie pour l'instant) |
 | Revente → Remboursements : **Customer / Supplier** | Message `BilletRevendu` (le prix de rachat sert à calculer les 50 %) |
 | Contrôle d'accès ↔ Cashless : **Partnership** | Message `BilletEchangeContreBracelet` : le Cashless ouvre le solde du bracelet |
 | PSP → Billetterie, Cashless, Remboursements : **ACL** | Une ACL par contexte dans `infrastructure/psp/` |
-| Prestataire e-mail → Billetterie, Remboursements : **Conformist** | Adapters `ConfirmationsParEmail`, `AvisParEmail` |
+| Prestataire e-mail → Notification, Remboursements : **Conformist** | Adapters `CourrielsParPrestataire` (TP4), `AvisParEmail` |
 
 Le seul endroit qui connaît tous les contextes est le **composition root** `src/fr/wavefest/Festival.ts` : il crée les contextes et branche les abonnements du bus.
 
@@ -38,5 +38,5 @@ Le seul endroit qui connaît tous les contextes est le **composition root** `src
 
 **Plus difficile :**
 - certaines données sont recopiées d'un contexte à l'autre (titulaire du billet au Contrôle d'accès, prix de rachat aux Remboursements) : il faut maintenir ces copies par les messages ;
-- le bus est en mémoire et synchrone : en production, ce serait un vrai bus avec une cohérence à terme, des messages perdus ou en double à gérer ;
+- le bus est en mémoire et synchrone : en production, ce serait un vrai bus avec une cohérence à terme, des messages perdus ou en double à gérer (traité au TP4 : outbox, relais et consommateurs idempotents, voir [ADR 004](0004-contrat-commande-payee-v1.md)) ;
 - une incohérence entre contextes reste possible : par exemple, un billet revendu après avoir été échangé contre un bracelet (question ouverte : la revente est-elle possible après J-7 ?).
