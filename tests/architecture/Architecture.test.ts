@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  * et les frontières entre contextes.
  */
 const RACINE = resolve(__dirname, "../../src/fr/wavefest");
-const CONTEXTES = ["billetterie", "programmation", "revente", "controle-acces", "cashless", "remboursements"];
+const CONTEXTES = ["billetterie", "programmation", "revente", "controle-acces", "cashless", "remboursements", "notification"];
 
 function fichiersDe(dossier: string): string[] {
   return readdirSync(dossier).flatMap((nom) => {
@@ -65,6 +65,24 @@ describe("Frontières entre bounded contexts", () => {
       violations(
         (f) => CONTEXTES.includes(contexteDe(chemin(f))),
         (fichier, cible) => CONTEXTES.includes(contexteDe(cible)) && contexteDe(cible) !== contexteDe(fichier),
+      ),
+    ).toEqual([]);
+  });
+
+  it("TP4 : dans la Billetterie, seul le relais de l'outbox parle au broker", () => {
+    expect(
+      violations(
+        (f) => chemin(f).startsWith("billetterie/") && !chemin(f).startsWith("billetterie/infrastructure/outbox/RelaisOutbox"),
+        (_, cible) => cible.startsWith("integration/messagerie/Broker"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("TP4 : aucun contexte n'appelle directement le Contrôle d'accès ou la Notification", () => {
+    expect(
+      violations(
+        (f) => !["controle-acces", "notification"].includes(contexteDe(chemin(f))) && chemin(f) !== "Festival.ts",
+        (_, cible) => ["controle-acces", "notification"].includes(contexteDe(cible)),
       ),
     ).toEqual([]);
   });
