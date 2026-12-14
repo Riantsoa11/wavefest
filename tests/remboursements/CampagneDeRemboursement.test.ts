@@ -5,6 +5,7 @@ import {
   CampagneIncompleteException,
   montantARembourser,
   ouvreUneCampagne,
+  RemboursementNonAttenduException,
   StatutRemboursement,
 } from "../../src/fr/wavefest/remboursements/domaine/CampagneDeRemboursement";
 
@@ -50,5 +51,24 @@ describe("Remboursements · règles maison", () => {
     campagne.remboursementEffectue("BIL-2");
     campagne.clore();
     expect(campagne.estClose()).toBe(true);
+  });
+
+  it("TP4 : un billet remboursé ne peut pas l'être une seconde fois", () => {
+    const campagne = new CampagneDeRemboursement(2, "C1");
+    campagne.ajouter("BIL-1", alice, 5900);
+    campagne.remboursementEffectue("BIL-1");
+    expect(() => campagne.remboursementEffectue("BIL-1")).toThrow(RemboursementNonAttenduException);
+    expect(() => campagne.remboursementEchoue("BIL-1")).toThrow(RemboursementNonAttenduException);
+  });
+
+  it("TP4 : le support relance un remboursement à traiter, qui repart pour 3 essais", () => {
+    const campagne = new CampagneDeRemboursement(2, "C1");
+    campagne.ajouter("BIL-1", alice, 5900);
+    for (let i = 0; i < 3; i += 1) campagne.remboursementEchoue("BIL-1");
+    campagne.relancerLesRemboursementsATraiter();
+
+    const [remboursement] = campagne.aEffectuer();
+    expect(remboursement?.nombreDEchecs()).toBe(0);
+    expect(remboursement?.nombreDEssais()).toBe(3);
   });
 });

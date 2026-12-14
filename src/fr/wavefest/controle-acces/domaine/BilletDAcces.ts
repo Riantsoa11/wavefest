@@ -48,7 +48,28 @@ export interface Identite {
 const memePersonne = (a: Identite, b: Identite): boolean =>
   a.prenom.toLowerCase() === b.prenom.toLowerCase() && a.nom.toLowerCase() === b.nom.toLowerCase();
 
-/** Agrégat : la preuve d'accès que la Billetterie a émise. */
+/**
+ * Value Object : le QR code imprimé sur le billet et scanné au portique.
+ * Génération simplifiée : en vrai, une signature cryptographique.
+ */
+export class CodeQr {
+  private constructor(readonly valeur: string) {}
+
+  static pour(billet: string): CodeQr {
+    let empreinte = 0;
+    for (const caractere of billet) empreinte = (empreinte * 31 + caractere.charCodeAt(0)) >>> 0;
+    return new CodeQr(`WF-${empreinte.toString(16).toUpperCase().padStart(8, "0")}`);
+  }
+
+  egale(autre: CodeQr): boolean {
+    return this.valeur === autre.valeur;
+  }
+}
+
+/**
+ * Agrégat : le « billet » vu par le Contrôle d'accès, un QR code à scanner.
+ * Même mot que dans la Billetterie, autre modèle : c'est un autre bounded context.
+ */
 export class BilletDAcces {
   private echange = false;
 
@@ -56,6 +77,7 @@ export class BilletDAcces {
     readonly billet: string,
     private titulaireActuel: Identite,
     readonly joursValables: readonly number[],
+    readonly codeQr: CodeQr = CodeQr.pour(billet),
   ) {}
 
   titulaire(): Identite {

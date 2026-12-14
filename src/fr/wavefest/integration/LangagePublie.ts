@@ -3,22 +3,12 @@
  * Uniquement des données simples (texte, nombres, dates ISO) : aucun objet du domaine
  * d'un contexte ne traverse la frontière. Les montants sont en centimes.
  */
+import { ConcertAnnuleV1 } from "./contrats/ConcertAnnuleV1";
 
 export interface TitulairePublie {
   readonly prenom: string;
   readonly nom: string;
   readonly email: string;
-}
-
-/** Billetterie → Contrôle d'accès, Revente (OHS + PL). */
-export interface BilletEmis {
-  readonly type: "BilletEmis";
-  readonly billet: string;
-  readonly formule: "PASS_1_JOUR" | "PASS_3_JOURS" | "VIP";
-  /** Jours de festival pour lesquels le billet est valable (1, 2, 3). */
-  readonly joursValables: readonly number[];
-  readonly titulaire: TitulairePublie;
-  readonly prixAchatEnCentimes: number;
 }
 
 /** Billetterie → Contrôle d'accès : le nom sur le billet a changé (changement de nom ou revente). */
@@ -34,14 +24,8 @@ export interface LineUpPublie {
   readonly concerts: readonly { concert: string; artiste: string; jour: number; teteDAffiche: boolean }[];
 }
 
-/** Programmation → Remboursements (Customer / Supplier). */
-export interface ConcertAnnule {
-  readonly type: "ConcertAnnule";
-  readonly concert: string;
-  readonly artiste: string;
-  readonly jour: number;
-  readonly teteDAffiche: boolean;
-}
+/** Programmation → Remboursements (Customer / Supplier) : voir contrats/ConcertAnnuleV1. */
+export type ConcertAnnule = ConcertAnnuleV1;
 
 /** Revente → Remboursements (Customer / Supplier). */
 export interface BilletRevendu {
@@ -66,7 +50,6 @@ export interface BilletEchangeContreBracelet {
 }
 
 export type MessagePublie =
-  | BilletEmis
   | TitulaireChange
   | LineUpPublie
   | ConcertAnnule

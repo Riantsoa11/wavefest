@@ -30,11 +30,26 @@ export interface Refund {
   failure_reason?: string;
 }
 
+export interface OptionsPspSimule {
+  /** Part des remboursements refusés au hasard (TP4 : 0.2, soit 1 sur 5). */
+  tauxDEchecDesRemboursements?: number;
+  /** Générateur entre 0 et 1 (injectable pour rendre les tests reproductibles). */
+  aleatoire?: () => number;
+}
+
 export class ApiPspSimulee {
   private compteur = 0;
+  private readonly tauxDEchec: number;
+  private readonly aleatoire: () => number;
   private readonly referencesRefusees = new Set<string>();
   private readonly pannesDeRemboursement = new Map<string, number>();
   private readonly remboursementsEffectues: Refund[] = [];
+  private appelsDeRemboursement = 0;
+
+  constructor(options: OptionsPspSimule = {}) {
+    this.tauxDEchec = options.tauxDEchecDesRemboursements ?? 0;
+    this.aleatoire = options.aleatoire ?? Math.random;
+  }
 
   /** Pour les tests : les paiements de cette référence seront refusés (carte refusée). */
   refuserLaReference(reference: string): void {
@@ -61,14 +76,26 @@ export class ApiPspSimulee {
 
   async createRefund(request: RefundRequest): Promise<Refund> {
     const id = this.nouvelId("re");
+    this.appelsDeRemboursement += 1;
     const pannes = this.pannesDeRemboursement.get(request.reference) ?? 0;
     if (pannes > 0) {
       this.pannesDeRemboursement.set(request.reference, pannes - 1);
       return { id, status: "failed", amount_cents: request.amount_cents, failure_reason: "processor_unavailable" };
     }
+    if (this.aleatoire() < this.tauxDEchec) {
+      return { id, status: "failed", amount_cents: request.amount_cents, failure_reason: "processor_unavailable" };
+    }
     const refund: Refund = { id, status: "succeeded", amount_cents: request.amount_cents };
     this.remboursementsEffectues.push(refund);
     return refund;
+  }
+
+  nombreDAppelsDeRemboursement(): number {
+    return this.appelsDeRemboursement;
+  }
+
+  nombreDeRemboursementsEffectues(): number {
+    return this.remboursementsEffectues.length;
   }
 
   totalRembourseEnCentimes(): number {

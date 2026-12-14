@@ -6,6 +6,7 @@ export class ProgrammationUseCases {
   constructor(
     private readonly programme: Programme,
     private readonly bus: Bus,
+    private readonly maintenant: () => Date,
   ) {}
 
   programmer(id: string, artiste: string, jour: number, teteDAffiche = false): void {
@@ -24,6 +25,11 @@ export class ProgrammationUseCases {
   /** Programmation → Remboursements (Customer / Supplier) : Concert annulé. */
   async annulerLeConcert(id: string): Promise<void> {
     const annule = this.programme.annulerLeConcert(id);
-    await this.bus.publier({ type: "ConcertAnnule", ...annule });
+    await this.bus.publier({
+      type: "ConcertAnnule",
+      eventId: `concert-annule-${annule.concert}`, // un concert n'est annulé qu'une fois : id stable
+      ...annule,
+      survenuLe: this.maintenant().toISOString(),
+    });
   }
 }

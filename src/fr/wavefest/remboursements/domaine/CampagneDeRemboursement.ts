@@ -34,6 +34,12 @@ export class RemboursementInconnuException extends ErreurRemboursements {
   }
 }
 
+export class RemboursementNonAttenduException extends ErreurRemboursements {
+  constructor(billet: string) {
+    super(`Le remboursement du billet ${billet} n'est pas à effectuer (déjà fait ou à traiter à la main).`);
+  }
+}
+
 export interface Beneficiaire {
   readonly prenom: string;
   readonly nom: string;
@@ -66,6 +72,7 @@ export class Remboursement {
   static readonly ESSAIS_MAXIMUM = 3;
   private statutActuel: StatutRemboursement = StatutRemboursement.A_EFFECTUER;
   private echecs = 0;
+  private essais = 0;
 
   constructor(
     readonly billet: string,
@@ -81,14 +88,39 @@ export class Remboursement {
     return this.echecs;
   }
 
+  /** Nombre d'appels au PSP pour ce billet (succès compris). */
+  nombreDEssais(): number {
+    return this.essais;
+  }
+
+  estAEffectuer(): boolean {
+    return this.statutActuel === StatutRemboursement.A_EFFECTUER;
+  }
+
   marquerEffectue(): void {
+    this.exigerAEffectuer();
+    this.essais += 1;
     this.statutActuel = StatutRemboursement.EFFECTUE;
   }
 
   /** Après 3 échecs du PSP, le remboursement passe en traitement manuel. */
   enregistrerUnEchec(): void {
+    this.exigerAEffectuer();
+    this.essais += 1;
     this.echecs += 1;
     if (this.echecs >= Remboursement.ESSAIS_MAXIMUM) this.statutActuel = StatutRemboursement.A_TRAITER;
+  }
+
+  /** Relance par le support d'un remboursement à traiter : on repart pour 3 essais. */
+  relancer(): void {
+    if (this.statutActuel !== StatutRemboursement.A_TRAITER) return;
+    this.statutActuel = StatutRemboursement.A_EFFECTUER;
+    this.echecs = 0;
+  }
+
+  /** Invariant : un billet remboursé ne l'est jamais une seconde fois. */
+  private exigerAEffectuer(): void {
+    if (this.statutActuel !== StatutRemboursement.A_EFFECTUER) throw new RemboursementNonAttenduException(this.billet);
   }
 }
 
@@ -128,6 +160,16 @@ export class CampagneDeRemboursement {
 
   remboursementEchoue(billet: string): void {
     this.remboursement(billet).enregistrerUnEchec();
+  }
+
+  contient(billet: string): boolean {
+    return this.remboursements.some((r) => r.billet === billet);
+  }
+
+  /** Le support relance les remboursements passés en traitement manuel. */
+  relancerLesRemboursementsATraiter(): void {
+    this.exigerOuverte();
+    for (const remboursement of this.aTraiterALaMain()) remboursement.relancer();
   }
 
   /** Quand tous les billets sont remboursés, la campagne est close. */

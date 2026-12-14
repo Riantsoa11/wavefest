@@ -7,19 +7,6 @@ import { titulairePublie } from "./TraductionVersLangagePublie";
 export class PublicationSurLeBus implements PublicationBilletterie {
   constructor(private readonly bus: Bus) {}
 
-  async billetsEmis(billets: readonly Billet[]): Promise<void> {
-    for (const billet of billets) {
-      await this.bus.publier({
-        type: "BilletEmis",
-        billet: billet.id.valeur(),
-        formule: billet.formule,
-        joursValables: [...billet.joursValables],
-        titulaire: titulairePublie(billet.titulaire()),
-        prixAchatEnCentimes: billet.prixAchat.centimes(),
-      });
-    }
-  }
-
   async titulaireChange(billet: Billet): Promise<void> {
     await this.bus.publier({
       type: "TitulaireChange",
@@ -31,6 +18,5 @@ export class PublicationSurLeBus implements PublicationBilletterie {
 
 /** Adapter neutre, quand aucun autre contexte n'écoute (tests unitaires de la Billetterie). */
 export class PublicationIgnoree implements PublicationBilletterie {
-  async billetsEmis(): Promise<void> {}
   async titulaireChange(): Promise<void> {}
 }

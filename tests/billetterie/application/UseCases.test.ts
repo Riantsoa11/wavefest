@@ -17,7 +17,8 @@ import { IdentifiantsSequentiels } from "../../../src/fr/wavefest/billetterie/in
 import { ApiPspSimulee } from "../../../src/fr/wavefest/externe/psp/ApiPspSimulee";
 import { PspPaiementAdapter } from "../../../src/fr/wavefest/billetterie/infrastructure/psp/PspPaiementAdapter";
 import { PublicationIgnoree } from "../../../src/fr/wavefest/billetterie/infrastructure/integration/PublicationSurLeBus";
-import { ConfirmationsIgnorees } from "../../../src/fr/wavefest/billetterie/infrastructure/email/ConfirmationsParEmail";
+import { OutboxEnMemoire } from "../../../src/fr/wavefest/billetterie/infrastructure/outbox/Outbox";
+import { PublicateurOutbox } from "../../../src/fr/wavefest/billetterie/infrastructure/outbox/PublicateurOutbox";
 import { Montant } from "../../../src/fr/wavefest/billetterie/domaine/commun/Montant";
 import { JourDuPassInvalideException } from "../../../src/fr/wavefest/billetterie/domaine/offre/Formule";
 import { DEBUT_DU_FESTIVAL, EARLY, grilleWaveFest, joursAvant, MAINTENANT, REGULAR } from "../fixtures";
@@ -34,6 +35,7 @@ describe("Cas d'usage de la Billetterie", () => {
   let acheter: AcheterPassUseCase;
   let payer: PayerCommandeUseCase;
   let expirer: ExpirerCommandesUseCase;
+  let outbox: OutboxEnMemoire;
 
   beforeEach(() => {
     horloge = new HorlogeFixe(MAINTENANT);
@@ -41,6 +43,7 @@ describe("Cas d'usage de la Billetterie", () => {
     commandes = new CommandesEnMemoire();
     billets = new BilletsEnMemoire();
     psp = new ApiPspSimulee();
+    outbox = new OutboxEnMemoire();
     const identifiants = new IdentifiantsSequentiels();
     acheter = new AcheterPassUseCase(grilles, commandes, identifiants, horloge);
     payer = new PayerCommandeUseCase(
@@ -51,8 +54,7 @@ describe("Cas d'usage de la Billetterie", () => {
       identifiants,
       horloge,
       DEBUT_DU_FESTIVAL,
-      new PublicationIgnoree(),
-      new ConfirmationsIgnorees(),
+      new PublicateurOutbox(outbox),
     );
     expirer = new ExpirerCommandesUseCase(commandes, grilles, horloge);
   });
@@ -82,6 +84,40 @@ describe("Cas d'usage de la Billetterie", () => {
     expect(emis).toHaveLength(4);
     expect(emis.map((b) => b.prixAchat.centimes())).toEqual([14900, 14900, 14900, 16900]);
     expect((await commandes.parId(id))?.statut()).toBe(StatutCommande.PAYEE);
+  });
+
+  it("TP4 : payer une commande écrit CommandePayeeV1 dans l'outbox, sans rien publier directement", async () => {
+    const id = await acheter.executer({
+      acheteur: "a@wavefest.fr",
+      formule: Formule.PASS_1_JOUR,
+      jour: 2,
+      titulaires: personnes(2),
+    });
+    await payer.executer(id);
+
+    const [message] = outbox.enAttente();
+    expect(outbox.enAttente()).toHaveLength(1);
+    expect(message?.topic).toBe("billetterie.commande-payee.v1");
+    expect(message?.contenu).toMatchObject({
+      eventId: message?.id,
+      commandeId: id.valeur(),
+      emailAcheteur: "a@wavefest.fr",
+      nomTitulaire: "P0 N0",
+      montantTotalCentimes: 2 * 5900,
+      survenuLe: MAINTENANT.toISOString(),
+    });
+    const contenu = message?.contenu as { billets: { typePass: string; jour: number | null }[] };
+    expect(contenu.billets.map((b) => [b.typePass, b.jour])).toEqual([
+      ["PASS_1_JOUR", 2],
+      ["PASS_1_JOUR", 2],
+    ]);
+  });
+
+  it("TP4 : un paiement refusé n'écrit rien dans l'outbox", async () => {
+    const id = await acheter.executer({ acheteur: "a@wavefest.fr", formule: Formule.VIP, titulaires: personnes(1) });
+    psp.refuserLaReference(id.valeur());
+    await payer.executer(id);
+    expect(outbox.tous()).toHaveLength(0);
   });
 
   it("un paiement refusé annule la commande et rend les places à leur vague", async () => {

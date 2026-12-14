@@ -36,6 +36,7 @@ async function acheterEtPayer(festival: Festival, acheteur: string, formule: For
   });
   const issue = await festival.billetterie.payerCommande.executer(commande);
   if (issue.issue !== "COMMANDE_PAYEE") throw new Error("paiement attendu");
+  await festival.relais.publierEnAttente(); // en production : le relais de l'outbox tourne toutes les secondes
   return issue.billets.map((b) => b.valeur());
 }
 
@@ -43,7 +44,13 @@ describe("Scénario WaveFest : les 6 bounded contexts ensemble", () => {
   let festival: Festival;
 
   beforeEach(async () => {
-    festival = assemblerLeFestival({ grille: grille(), maintenant: MAINTENANT, debutDuFestival: DEBUT, finDuFestival: FIN });
+    festival = assemblerLeFestival({
+      grille: grille(),
+      maintenant: MAINTENANT,
+      debutDuFestival: DEBUT,
+      finDuFestival: FIN,
+      tauxDEchecDesRemboursements: 0, // PSP fiable ici : les échecs sont testés à part
+    });
     festival.programmation.programmer("C1", "Air", 1, false);
     festival.programmation.programmer("C2", "Daft Punk", 2, true);
     await festival.programmation.publierLeLineUp();
@@ -55,8 +62,9 @@ describe("Scénario WaveFest : les 6 bounded contexts ensemble", () => {
   it("Billetterie → Contrôle d'accès : un billet payé peut être échangé contre un bracelet, qui ouvre un solde Cashless", async () => {
     const [billetDeBob] = await acheterEtPayer(festival, "bob@wavefest.fr", Formule.PASS_3_JOURS, [bob]);
 
-    expect(messages("BilletEmis")).toHaveLength(1);
-    expect(festival.email.messagesEnvoyes()[0]?.to).toBe("bob@wavefest.fr"); // confirmation (Conformist)
+    expect(festival.broker.historique("billetterie.commande-payee.v1")).toHaveLength(1);
+    expect((await festival.acces.billets()).map((b) => b.billet)).toEqual([billetDeBob]); // QR émis
+    expect(festival.email.messagesEnvoyes()[0]?.to).toBe("bob@wavefest.fr"); // confirmation (Notification)
 
     const bracelet = await festival.controleDAcces.echangerContreBracelet(billetDeBob!, 1, bob);
     await festival.controleDAcces.passerLePortique(bracelet.id, 3);
@@ -129,16 +137,20 @@ describe("Scénario WaveFest : les 6 bounded contexts ensemble", () => {
     expect(destinataires).toEqual(["alice@wavefest.fr", "david@wavefest.fr"]);
   });
 
-  it("PSP en échec : relance, puis traitement manuel après 3 échecs", async () => {
+  it("PSP en échec 3 fois : traitement manuel, puis le support relance et le billet est remboursé", async () => {
     const [billetDAlice] = await acheterEtPayer(festival, "alice@wavefest.fr", Formule.PASS_1_JOUR, [alice], 2);
     festival.psp.fairEchouerLesRemboursements(billetDAlice!, 3);
 
-    await festival.programmation.annulerLeConcert("C2"); // 1er échec
-    await festival.remboursements.relancerLesRemboursements(); // 2e échec
-    await festival.remboursements.relancerLesRemboursements(); // 3e échec : à traiter
-    await festival.remboursements.relancerLesRemboursements(); // plus rien à relancer
-
+    await festival.programmation.annulerLeConcert("C2"); // 3 essais, 3 échecs : à traiter à la main
     expect(festival.psp.totalRembourseEnCentimes()).toBe(0);
     expect((await billet(billetDAlice!)).estRembourse()).toBe(false);
+    expect(await festival.remboursements.remboursementsATraiterALaMain()).toEqual([
+      { jour: 2, billet: billetDAlice, montantEnCentimes: 2950 },
+    ]);
+
+    await festival.sagaAnnulation.relancerLesDossiersATraiter(); // le support relance
+    expect(festival.psp.totalRembourseEnCentimes()).toBe(2950);
+    expect((await billet(billetDAlice!)).estRembourse()).toBe(true);
+    expect(await festival.remboursements.remboursementsATraiterALaMain()).toEqual([]);
   });
 });

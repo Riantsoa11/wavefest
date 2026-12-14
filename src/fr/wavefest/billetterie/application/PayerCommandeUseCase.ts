@@ -4,8 +4,7 @@ import { CommandeIntrouvableException } from "./ErreursApplication";
 import {
   Billets,
   Commandes,
-  ConfirmationsDAchat,
-  PublicationBilletterie,
+  PublicateurEvenements,
   GenerateurIdentifiants,
   GrillesTarifaires,
   Horloge,
@@ -18,7 +17,8 @@ export type IssueDuPaiement =
 
 /**
  * Application service : payer une commande.
- * Paiement accepté : la commande est payée et un billet est émis par place.
+ * Paiement accepté : la commande est payée, un billet est émis par place et l'événement
+ * « commande payée » part dans l'outbox (le relais le publiera, même si le broker est en panne).
  * Paiement refusé : la commande est annulée et ses places retournent dans leur vague.
  */
 export class PayerCommandeUseCase {
@@ -30,8 +30,7 @@ export class PayerCommandeUseCase {
     private readonly identifiants: GenerateurIdentifiants,
     private readonly horloge: Horloge,
     private readonly debutDuFestival: Date,
-    private readonly publication: PublicationBilletterie,
-    private readonly confirmations: ConfirmationsDAchat,
+    private readonly evenements: PublicateurEvenements,
   ) {}
 
   async executer(id: CommandeId): Promise<IssueDuPaiement> {
@@ -64,10 +63,10 @@ export class PayerCommandeUseCase {
         joursValables: place.joursValables,
       }),
     );
+    // Une seule transaction en base réelle : la commande, ses billets et le message de l'outbox.
     for (const billet of billets) await this.billets.sauver(billet);
     await this.commandes.sauver(commande);
-    await this.publication.billetsEmis(billets);
-    await this.confirmations.confirmer(commandePayee);
+    await this.evenements.commandePayee(commandePayee, billets);
     return { issue: "COMMANDE_PAYEE", billets: billets.map((billet) => billet.id) };
   }
 }

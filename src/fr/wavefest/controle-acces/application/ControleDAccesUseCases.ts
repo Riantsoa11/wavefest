@@ -1,5 +1,5 @@
 import { BilletDAcces, Bracelet, ErreurControleDAcces, Identite } from "../domaine/BilletDAcces";
-import { BilletEmis, TitulaireChange } from "../../integration/LangagePublie";
+import { TitulaireChange } from "../../integration/LangagePublie";
 import { Bus } from "../../integration/Bus";
 
 export class BilletInconnuAuPortiqueException extends ErreurControleDAcces {
@@ -18,6 +18,7 @@ export class BraceletInconnuException extends ErreurControleDAcces {
 export interface Acces {
   sauverBillet(billet: BilletDAcces): Promise<void>;
   billet(billet: string): Promise<BilletDAcces | undefined>;
+  billets(): Promise<readonly BilletDAcces[]>;
   sauverBracelet(bracelet: Bracelet): Promise<void>;
   bracelet(bracelet: string): Promise<Bracelet | undefined>;
   nouveauBracelet(): string;
@@ -28,11 +29,6 @@ export class ControleDAccesUseCases {
     private readonly acces: Acces,
     private readonly bus: Bus,
   ) {}
-
-  /** Billetterie → Contrôle d'accès (OHS + PL) : un billet est émis. */
-  async quandUnBilletEstEmis(message: BilletEmis): Promise<void> {
-    await this.acces.sauverBillet(new BilletDAcces(message.billet, message.titulaire, message.joursValables));
-  }
 
   /** Billetterie → Contrôle d'accès : le titulaire a changé. */
   async quandLeTitulaireChange(message: TitulaireChange): Promise<void> {
